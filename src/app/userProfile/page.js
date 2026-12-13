@@ -327,9 +327,10 @@ const ProfilePage = () => {
     if (!u?.isNinVerified)                                  return router.push("/userProfile/merchantProfile");
     if (!u?.isDisplayNameMerchantSet)                       return router.push("/userProfile/merchantProfile/merchantProfile2");
     if (!u?.isFaceVerified)                                 return router.push("/userProfile/merchantProfile/merchantProfile3");
-    if (u?.MerchantProfile?.accountStatus === "processing") return router.push("/userProfile/merchantProfile/merchantProfile4");
-    if (u?.MerchantProfile?.accountStatus === "rejected")   return router.push("/userProfile/merchantProfile/merchantProfile5");
-    if (u?.MerchantProfile?.accountStatus === "suspended")  return router.push("/userProfile/merchantProfile/merchantProfile6");
+    const s = u?.MerchantProfile?.accountStatus;
+    if (s === "rejected")   return router.push("/userProfile/merchantProfile/merchantProfile5");
+    if (s === "suspended")  return router.push("/userProfile/merchantProfile/merchantProfile6");
+    if (s === "processing" || !u?.merchantActivated) return router.push("/userProfile/merchantProfile/merchantProfile4");
     return router.push("/userProfile/merchantProfile/merchantHome");
   };
 

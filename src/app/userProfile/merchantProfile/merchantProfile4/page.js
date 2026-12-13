@@ -70,7 +70,7 @@ export default function MerchantReviewPage() {
       // Not in processing state — redirect appropriately
       if (status === "rejected")  router.replace("/userProfile/merchantProfile/merchantProfile5");
       else if (status === "suspended") router.replace("/userProfile/merchantProfile/merchantProfile6");
-      else if (status === "approved" || !status) router.replace("/userProfile/merchantProfile/merchantHome");
+      else if (userData?.merchantActivated && (status === "approved" || status === "active" || !status)) router.replace("/userProfile/merchantProfile/merchantHome");
     }
   }, [userData, settings, loadingSettings, router]);
 
