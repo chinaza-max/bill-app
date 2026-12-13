@@ -26,8 +26,8 @@ const RATE_LIMIT_CONFIG = {
   // ⚠️ Sensitive — financial / auth operations
   sensitive: {
     windowMs: 15 * 60 * 1000,   // 15 minute window
-    max: 10,                     // max 10 requests per window ← adjust here
-    banAfterViolations: 3,       // ban after hitting limit 3 times ← adjust here
+    max: 30,                     // max 30 requests per window ← adjust here
+    banAfterViolations: 5,       // ban after hitting limit 5 times ← adjust here
     banDurationMs: 60 * 60 * 1000, // 1 hour ban ← adjust here
   },
   // 🔒 Restricted — write/mutation operations
@@ -49,6 +49,13 @@ const RATE_LIMIT_CONFIG = {
 // Map each apiType to a tier
 // To change a tier, just move the apiType to a different group below
 const API_TYPE_TIERS = {
+  // Exempt from rate limiting (important user actions)
+  exempt: [
+    "swCreateRequest",
+    "swCancelRequest",
+    "swRequestAction",
+    "swConfirmReceived",
+  ],
   // confirmTransfer is polling-based — called every 5s for up to 4 minutes
   polling: [
     "confirmTransfer",
@@ -63,12 +70,6 @@ const API_TYPE_TIERS = {
     "generateAccountVirtual",
     "setWithdrawalBank",
     "getChargeSummary",
-    // ── Special Withdrawal ─────────────────────────────────────
-    "swCreateRequest",
-    "swCancelRequest",
-    "swRequestAction",
-    "swConfirmReceived",
-    "swGetQuotation",
   ],
   restricted: [
     "updateUser",
@@ -116,6 +117,7 @@ const API_TYPE_TIERS = {
     // ── Special Withdrawal ─────────────────────────────────────
     "swDenominations",
     "swDiscoverMerchants",
+    "swGetQuotation",
     "swGetMyRequests",
     "swGetRequestDetails",
     "getMerchantSWProfile",
@@ -138,6 +140,7 @@ function getClientIp(req) {
 }
 
 function getTierForApiType(apiType) {
+  if (API_TYPE_TIERS.exempt.includes(apiType)) return "exempt";
   if (API_TYPE_TIERS.polling.includes(apiType)) return "polling";
   if (API_TYPE_TIERS.sensitive.includes(apiType)) return "sensitive";
   if (API_TYPE_TIERS.restricted.includes(apiType)) return "restricted";
@@ -145,6 +148,10 @@ function getTierForApiType(apiType) {
 }
 
 function checkRateLimit(ip, apiType) {
+  if (API_TYPE_TIERS.exempt.includes(apiType)) {
+    return { allowed: true, tier: "exempt", remaining: 999 };
+  }
+
   const now = Date.now();
 
   // 1. Check if IP is banned
