@@ -140,6 +140,7 @@ export default function MerchantSWSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingCharges, setSavingCharges] = useState(false);
+  const [activeInfoKey, setActiveInfoKey] = useState(null);
   const [toast, setToast] = useState(null); // { type: "success"|"error", message }
 
   // ── Profile State
@@ -557,50 +558,87 @@ export default function MerchantSWSettingsPage() {
 
                     {/* Bundle Amount + Charge Inputs */}
                     {isEnabled && (
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                        <div>
-                          <label style={{ display: "block", fontSize: 10, fontWeight: 700, color: "#92400e", marginBottom: 4, textTransform: "uppercase" }}>
-                            Amount / Bundle
-                          </label>
-                          <div style={{ position: "relative" }}>
-                            <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 13, color: "#b45309", fontWeight: 700, pointerEvents: "none" }}>₦</span>
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              placeholder="e.g. 15000"
-                              value={bundleAmounts[d.id] ?? ""}
-                              onChange={(e) => setBundleAmounts((prev) => ({ ...prev, [d.id]: e.target.value.replace(/[^0-9]/g, "") }))}
-                              style={{
-                                width: "100%", padding: "9px 10px 9px 24px",
-                                borderRadius: 10, border: "2px solid rgba(245,158,11,0.35)",
-                                fontSize: 14, fontWeight: 700, color: "#78350f",
-                                background: "#fffbeb", outline: "none", boxSizing: "border-box",
-                              }}
-                            />
+                      <div>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                          <div>
+                            <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 4 }}>
+                              <label style={{ fontSize: 10, fontWeight: 700, color: "#92400e", textTransform: "uppercase" }}>
+                                Amount per bundle
+                              </label>
+                              <button
+                                type="button"
+                                aria-label="More info about amount per bundle"
+                                onClick={() => setActiveInfoKey((prev) => prev === `amount-${d.id}` ? null : `amount-${d.id}`)}
+                                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", display: "inline-flex", color: "#d97706" }}
+                              >
+                                <Info style={{ width: 13, height: 13 }} />
+                              </button>
+                            </div>
+                            <div style={{ position: "relative" }}>
+                              <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 13, color: "#b45309", fontWeight: 700, pointerEvents: "none" }}>₦</span>
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                placeholder="e.g. 15000"
+                                value={bundleAmounts[d.id] ?? ""}
+                                onChange={(e) => setBundleAmounts((prev) => ({ ...prev, [d.id]: e.target.value.replace(/[^0-9]/g, "") }))}
+                                style={{
+                                  width: "100%", padding: "9px 10px 9px 24px",
+                                  borderRadius: 10, border: "2px solid rgba(245,158,11,0.35)",
+                                  fontSize: 14, fontWeight: 700, color: "#78350f",
+                                  background: "#fffbeb", outline: "none", boxSizing: "border-box",
+                                }}
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 4 }}>
+                              <label style={{ fontSize: 10, fontWeight: 700, color: "#92400e", textTransform: "uppercase" }}>
+                                Charge per bundle
+                              </label>
+                              <button
+                                type="button"
+                                aria-label="More info about charge per bundle"
+                                onClick={() => setActiveInfoKey((prev) => prev === `charge-${d.id}` ? null : `charge-${d.id}`)}
+                                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", display: "inline-flex", color: "#d97706" }}
+                              >
+                                <Info style={{ width: 13, height: 13 }} />
+                              </button>
+                            </div>
+                            <div style={{ position: "relative" }}>
+                              <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 13, color: "#b45309", fontWeight: 700, pointerEvents: "none" }}>₦</span>
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                placeholder="e.g. 1000"
+                                value={charges[d.id] ?? ""}
+                                onChange={(e) => setCharges((prev) => ({ ...prev, [d.id]: e.target.value.replace(/[^0-9]/g, "") }))}
+                                style={{
+                                  width: "100%", padding: "9px 10px 9px 24px",
+                                  borderRadius: 10, border: "2px solid rgba(245,158,11,0.35)",
+                                  fontSize: 14, fontWeight: 700, color: "#78350f",
+                                  background: "#fffbeb", outline: "none", boxSizing: "border-box",
+                                }}
+                              />
+                            </div>
                           </div>
                         </div>
 
-                        <div>
-                          <label style={{ display: "block", fontSize: 10, fontWeight: 700, color: "#92400e", marginBottom: 4, textTransform: "uppercase" }}>
-                            Charge / Bundle
-                          </label>
-                          <div style={{ position: "relative" }}>
-                            <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 13, color: "#b45309", fontWeight: 700, pointerEvents: "none" }}>₦</span>
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              placeholder="e.g. 1000"
-                              value={charges[d.id] ?? ""}
-                              onChange={(e) => setCharges((prev) => ({ ...prev, [d.id]: e.target.value.replace(/[^0-9]/g, "") }))}
-                              style={{
-                                width: "100%", padding: "9px 10px 9px 24px",
-                                borderRadius: 10, border: "2px solid rgba(245,158,11,0.35)",
-                                fontSize: 14, fontWeight: 700, color: "#78350f",
-                                background: "#fffbeb", outline: "none", boxSizing: "border-box",
-                              }}
-                            />
+                        {(activeInfoKey === `amount-${d.id}` || activeInfoKey === `charge-${d.id}`) && (
+                          <div style={{
+                            marginTop: 8, padding: "8px 10px", borderRadius: 8,
+                            background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.25)",
+                            display: "flex", alignItems: "flex-start", gap: 6,
+                          }}>
+                            <Info style={{ width: 13, height: 13, color: "#b45309", flexShrink: 0, marginTop: 2 }} />
+                            <p style={{ margin: 0, fontSize: 11, color: "#78350f", lineHeight: 1.5 }}>
+                              {activeInfoKey === `amount-${d.id}`
+                                ? `Total cash value you hand out for 1 bundle of ₦${fmt(d.value)} notes (must be a multiple of ₦${fmt(d.value)}, e.g. ₦15,000).`
+                                : "Your service fee charged per bundle selected by the customer (e.g. ₦1,000 per bundle)."}
+                            </p>
                           </div>
-                        </div>
+                        )}
                       </div>
                     )}
                   </div>

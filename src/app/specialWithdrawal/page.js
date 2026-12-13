@@ -64,6 +64,13 @@ const AvailBadge = ({ status }) => {
 
 // ─── Merchant Card ────────────────────────────────────────────────────
 const MerchantCard = ({ merchant, onSelect, index }) => {
+  const cardCompanyFee =
+    merchant.chargeBearer === "Merchant"
+      ? 0
+      : merchant.chargeBearer === "Both"
+      ? Math.round((merchant.companyTotalCharge ?? 0) / 2)
+      : (merchant.companyTotalCharge ?? 0);
+  const cardTotalCharge = (merchant.merchantServiceCharge ?? merchant.chargePerBundle ?? 0) + cardCompanyFee;
   return (
     <motion.div
       initial={{ opacity: 0, y: 18 }}
@@ -141,7 +148,7 @@ const MerchantCard = ({ merchant, onSelect, index }) => {
 
           {/* Bundle pricing preview */}
           <p style={{ margin: "5px 0 0", fontSize: 11, fontWeight: 700, color: "#92400e" }}>
-            &#x20A6;{fmt(merchant.amountPerBundle)} / bundle &bull; +&#x20A6;{fmt(merchant.chargePerBundle)} charge
+            &#x20A6;{fmt(merchant.amountPerBundle)} per bundle &bull; +&#x20A6;{fmt(cardTotalCharge)} charge
           </p>
         </div>
 
@@ -271,7 +278,8 @@ const ConfirmSheet = ({ merchant, denominationId, userCoords, accessToken, onClo
       : chargeBearer === "Both"
       ? Math.round(rawCompanyCharge / 2)
       : rawCompanyCharge;
-  const totalPayable = quotation?.totalAmount ?? (cashAmount + merchantCharge + transportCharge + customerPlatformFee);
+  const totalServiceCharge = merchantCharge + customerPlatformFee;
+  const totalPayable = quotation?.totalAmount ?? (cashAmount + totalServiceCharge + transportCharge);
 
   return (
     <div style={{
@@ -374,15 +382,9 @@ const ConfirmSheet = ({ merchant, denominationId, userCoords, accessToken, onClo
               <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#78350f" }}>&#x20A6;{fmt(cashAmount)}</p>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <p style={{ margin: 0, fontSize: 13, color: "#a16207" }}>Merchant Charge ({bundleCount} &times; &#x20A6;{fmt(chargePerBundle)})</p>
-              <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#78350f" }}>&#x20A6;{fmt(merchantCharge)}</p>
+              <p style={{ margin: 0, fontSize: 13, color: "#a16207" }}>Service Charge</p>
+              <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#78350f" }}>&#x20A6;{fmt(totalServiceCharge)}</p>
             </div>
-            {customerPlatformFee > 0 && (
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                <p style={{ margin: 0, fontSize: 13, color: "#a16207" }}>Platform Fee</p>
-                <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#78350f" }}>&#x20A6;{fmt(customerPlatformFee)}</p>
-              </div>
-            )}
             {transportCharge > 0 && (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                 <p style={{ margin: 0, fontSize: 13, color: "#a16207" }}>Delivery Fee</p>
