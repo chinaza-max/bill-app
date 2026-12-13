@@ -138,11 +138,16 @@ const MerchantCard = ({ merchant, onSelect, index }) => {
               {merchant.estimatedDeliveryTime || "—"}
             </span>
           </div>
+
+          {/* Bundle pricing preview */}
+          <p style={{ margin: "5px 0 0", fontSize: 11, fontWeight: 700, color: "#92400e" }}>
+            &#x20A6;{fmt(merchant.amountPerBundle)} / bundle &bull; +&#x20A6;{fmt(merchant.chargePerBundle)} charge
+          </p>
         </div>
 
-        {/* Total Payable — right side */}
+        {/* Total Payable — right side (1 bundle preview) */}
         <div style={{ textAlign: "right", flexShrink: 0, marginLeft: 4 }}>
-          <p style={{ margin: 0, fontSize: 9, color: "#a16207", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em" }}>Total</p>
+          <p style={{ margin: 0, fontSize: 9, color: "#a16207", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em" }}>1 Bundle</p>
           <p style={{ margin: "2px 0 0", fontSize: 16, fontWeight: 800, color: "#92400e" }}>&#x20A6;{fmt(merchant.estimatedTotalPayableAmount)}</p>
         </div>
 
@@ -153,13 +158,60 @@ const MerchantCard = ({ merchant, onSelect, index }) => {
 };
 
 // ─── Confirm Sheet ─────────────────────────────────────────────────────────────
-const ConfirmSheet = ({ merchant, amount, denomination, denominationId, accessToken, onClose, onSuccess, onErrorModal }) => {
+const ConfirmSheet = ({ merchant, denominationId, userCoords, accessToken, onClose, onSuccess, onErrorModal }) => {
+  const [bundleCount, setBundleCount] = useState(1);
+  const [quotation, setQuotation] = useState(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const resolvedDenomId = denominationId || merchant.denominationId;
+  const resolvedMerchantId = merchant.merchantId || merchant.id;
+
+  // Fetch live quotation from API whenever bundleCount changes
+  useEffect(() => {
+    if (!accessToken || !resolvedDenomId || !resolvedMerchantId) return;
+    let cancelled = false;
+    const fetchQuote = async () => {
+      setQuoteLoading(true);
+      setError("");
+      try {
+        const body = {
+          accessToken,
+          apiType: "swGetQuotation",
+          merchantId: resolvedMerchantId,
+          denominationId: resolvedDenomId,
+          bundleCount: Number(bundleCount),
+        };
+        if (userCoords?.lat && userCoords?.lng) {
+          body.deliveryLat = String(userCoords.lat);
+          body.deliveryLng = String(userCoords.lng);
+        }
+        const res = await fetch("/api/user", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify(body),
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json?.message || json?.details || "Could not fetch quotation");
+        }
+        const quoteData = json?.data?.data ?? json?.data ?? null;
+        if (!cancelled) setQuotation(quoteData);
+      } catch (e) {
+        if (!cancelled) setError(e.message || "Could not calculate quotation");
+      } finally {
+        if (!cancelled) setQuoteLoading(false);
+      }
+    };
+    fetchQuote();
+    return () => { cancelled = true; };
+  }, [accessToken, resolvedDenomId, resolvedMerchantId, bundleCount, userCoords]);
+
   const handleConfirm = async () => {
-    // Guard: denominationId is required by the backend
-    const resolvedDenomId = denominationId || merchant.denominationId;
     if (!resolvedDenomId) {
       const msg = "Please go back and select a denomination note size before confirming.";
       setError(msg);
@@ -170,19 +222,24 @@ const ConfirmSheet = ({ merchant, amount, denomination, denominationId, accessTo
     setLoading(true);
     setError("");
     try {
+      const body = {
+        accessToken,
+        apiType: "swCreateRequest",
+        merchantId: resolvedMerchantId,
+        denominationId: resolvedDenomId,
+        bundleCount: Number(bundleCount),
+      };
+      if (userCoords?.lat && userCoords?.lng) {
+        body.deliveryLat = String(userCoords.lat);
+        body.deliveryLng = String(userCoords.lng);
+      }
       const res = await fetch("/api/user", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${accessToken}`,
         },
-        body: JSON.stringify({
-          accessToken,
-          apiType: "swCreateRequest",
-          merchantId: merchant.merchantId || merchant.id,
-          amount: Number(amount),
-          denominationId: resolvedDenomId,
-        }),
+        body: JSON.stringify(body),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -201,6 +258,20 @@ const ConfirmSheet = ({ merchant, amount, denomination, denominationId, accessTo
     }
   };
 
+  const amountPerBundle = quotation?.amountPerBundle ?? merchant.amountPerBundle ?? 0;
+  const chargePerBundle = quotation?.chargePerBundle ?? merchant.chargePerBundle ?? 0;
+  const cashAmount = quotation?.amount ?? bundleCount * amountPerBundle;
+  const merchantCharge = quotation?.merchantCharge ?? bundleCount * chargePerBundle;
+  const transportCharge = quotation?.transportationCharge ?? merchant.estimatedTransportationFee ?? 0;
+  const chargeBearer = quotation?.chargeBearer ?? merchant.chargeBearer ?? "Customer";
+  const rawCompanyCharge = quotation?.companyCharge ?? 0;
+  const customerPlatformFee =
+    chargeBearer === "Merchant"
+      ? 0
+      : chargeBearer === "Both"
+      ? Math.round(rawCompanyCharge / 2)
+      : rawCompanyCharge;
+  const totalPayable = quotation?.totalAmount ?? (cashAmount + merchantCharge + transportCharge + customerPlatformFee);
 
   return (
     <div style={{
@@ -226,23 +297,104 @@ const ConfirmSheet = ({ merchant, amount, denomination, denominationId, accessTo
 
         <div style={{ padding: "8px 20px 24px" }}>
           {/* Header */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-            <p style={{ fontSize: 18, fontWeight: 800, color: "#78350f", margin: 0 }}>Confirm Request</p>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <p style={{ fontSize: 18, fontWeight: 800, color: "#78350f", margin: 0 }}>Select Bundles &amp; Confirm</p>
             <button onClick={onClose} style={{ background: "#f3f4f6", border: "none", borderRadius: "50%", width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
               <X style={{ width: 16, height: 16, color: "#6b7280" }} />
             </button>
           </div>
 
-          {/* Compact summary — merchant + total only */}
-          <div style={{ background: "rgba(251,191,36,0.07)", borderRadius: 14, padding: "14px 16px", marginBottom: 16 }}>
+          {/* Bundle Count Selector */}
+          <div style={{ background: "#fffbeb", border: "1px solid rgba(245,158,11,0.28)", borderRadius: 14, padding: "12px 14px", marginBottom: 14 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <div>
+                <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: "#78350f" }}>Number of Bundles</p>
+                <p style={{ margin: "2px 0 0", fontSize: 11, color: "#a16207" }}>
+                  &#x20A6;{fmt(amountPerBundle)} cash + &#x20A6;{fmt(chargePerBundle)} charge per bundle
+                </p>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setBundleCount((c) => Math.max(1, c - 1))}
+                  disabled={bundleCount <= 1 || quoteLoading}
+                  style={{
+                    width: 34, height: 34, borderRadius: 10, border: "1px solid rgba(245,158,11,0.4)",
+                    background: bundleCount <= 1 ? "#f3f4f6" : "#fff", fontSize: 18, fontWeight: 800,
+                    color: bundleCount <= 1 ? "#9ca3af" : "#92400e", cursor: bundleCount <= 1 ? "not-allowed" : "pointer",
+                  }}
+                >
+                  −
+                </button>
+                <span style={{ minWidth: 26, textAlign: "center", fontSize: 17, fontWeight: 900, color: "#78350f" }}>
+                  {bundleCount}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBundleCount((c) => c + 1)}
+                  disabled={quoteLoading}
+                  style={{
+                    width: 34, height: 34, borderRadius: 10, border: "none",
+                    background: "linear-gradient(135deg, #92400e, #d97706)", fontSize: 18, fontWeight: 800,
+                    color: "#fff", cursor: "pointer",
+                  }}
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: 6 }}>
+              {[1, 2, 3, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setBundleCount(n)}
+                  style={{
+                    flex: 1, padding: "5px 0", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer",
+                    border: bundleCount === n ? "1.5px solid #d97706" : "1px solid rgba(245,158,11,0.25)",
+                    background: bundleCount === n ? "rgba(217,119,6,0.14)" : "#fff",
+                    color: "#78350f",
+                  }}
+                >
+                  {n} {n === 1 ? "Bundle" : "Bundles"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* API-Computed Breakdown */}
+          <div style={{ background: "rgba(251,191,36,0.07)", borderRadius: 14, padding: "14px 16px", marginBottom: 16 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <p style={{ margin: 0, fontSize: 13, color: "#a16207" }}>Merchant</p>
               <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#78350f" }}>{merchant.displayName}</p>
             </div>
-            <div style={{ height: 1, background: "rgba(245,158,11,0.18)", marginBottom: 10 }} />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <p style={{ margin: 0, fontSize: 13, color: "#a16207" }}>Cash Amount ({bundleCount} &times; &#x20A6;{fmt(amountPerBundle)})</p>
+              <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#78350f" }}>&#x20A6;{fmt(cashAmount)}</p>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <p style={{ margin: 0, fontSize: 13, color: "#a16207" }}>Merchant Charge ({bundleCount} &times; &#x20A6;{fmt(chargePerBundle)})</p>
+              <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#78350f" }}>&#x20A6;{fmt(merchantCharge)}</p>
+            </div>
+            {customerPlatformFee > 0 && (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <p style={{ margin: 0, fontSize: 13, color: "#a16207" }}>Platform Fee</p>
+                <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#78350f" }}>&#x20A6;{fmt(customerPlatformFee)}</p>
+              </div>
+            )}
+            {transportCharge > 0 && (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <p style={{ margin: 0, fontSize: 13, color: "#a16207" }}>Delivery Fee</p>
+                <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#78350f" }}>&#x20A6;{fmt(transportCharge)}</p>
+              </div>
+            )}
+            <div style={{ height: 1, background: "rgba(245,158,11,0.18)", margin: "10px 0" }} />
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <p style={{ margin: 0, fontSize: 14, fontWeight: 700, color: "#78350f" }}>Total Payable</p>
-              <p style={{ margin: 0, fontSize: 20, fontWeight: 900, color: "#92400e" }}>&#x20A6;{fmt(merchant.estimatedTotalPayableAmount)}</p>
+              <p style={{ margin: 0, fontSize: 20, fontWeight: 900, color: "#92400e" }}>
+                {quoteLoading ? "Calculating…" : `₦${fmt(totalPayable)}`}
+              </p>
             </div>
           </div>
 
@@ -265,17 +417,17 @@ const ConfirmSheet = ({ merchant, amount, denomination, denominationId, accessTo
           {/* CTA */}
           <button
             onClick={handleConfirm}
-            disabled={loading}
+            disabled={loading || quoteLoading || !!error}
             style={{
               width: "100%", padding: "15px 0", borderRadius: 14,
-              background: loading ? "#d1d5db" : "linear-gradient(135deg, #92400e 0%, #b45309 50%, #d97706 100%)",
+              background: (loading || quoteLoading || !!error) ? "#d1d5db" : "linear-gradient(135deg, #92400e 0%, #b45309 50%, #d97706 100%)",
               border: "none", fontSize: 16, fontWeight: 700, color: "#fff",
-              cursor: loading ? "not-allowed" : "pointer",
+              cursor: (loading || quoteLoading || !!error) ? "not-allowed" : "pointer",
               display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-              boxShadow: loading ? "none" : "0 4px 16px rgba(146,64,14,0.30)",
+              boxShadow: (loading || quoteLoading || !!error) ? "none" : "0 4px 16px rgba(146,64,14,0.30)",
             }}
           >
-            {loading ? <><RefreshCw style={{ width: 18, height: 18, animation: "spin 1s linear infinite" }} /> Processing…</> : <><Zap style={{ width: 18, height: 18 }} /> Confirm & Request</>}
+            {loading ? <><RefreshCw style={{ width: 18, height: 18, animation: "spin 1s linear infinite" }} /> Processing…</> : <><Zap style={{ width: 18, height: 18 }} /> Confirm &amp; Request</>}
           </button>
         </div>
       </motion.div>
@@ -474,10 +626,10 @@ export default function SpecialWithdrawalPage() {
   const accessToken = useSelector((s) => s.user.accessToken);
 
   const [step, setStep] = useState("input"); // "input" | "results" | "success"
-  const [amount, setAmount] = useState("");
-  const [amountError, setAmountError] = useState("");
+  const [denomError, setDenomError] = useState("");
   const [selectedDenom, setSelectedDenom] = useState(null);
   const [denominations, setDenominations] = useState(DENOMINATIONS);
+  const [userCoords, setUserCoords] = useState(null);
 
   const [loading, setLoading] = useState(false);
   const [merchants, setMerchants] = useState([]);
@@ -518,11 +670,10 @@ export default function SpecialWithdrawalPage() {
     if (!accessToken) return;
     const fetchChargeInfo = async () => {
       try {
-        const amt = Number(amount) || undefined;
         const baseParams = { token: accessToken };
 
         const [chargeRes, transportRes] = await Promise.all([
-          fetch(`/api/user?${new URLSearchParams({ ...baseParams, apiType: "swSpecialCharge", ...(amt ? { amount: amt } : {}) })}`) ,
+          fetch(`/api/user?${new URLSearchParams({ ...baseParams, apiType: "swSpecialCharge" })}`),
           fetch(`/api/user?${new URLSearchParams({ ...baseParams, apiType: "swTransportationChargePerMeter" })}`),
         ]);
 
@@ -537,19 +688,11 @@ export default function SpecialWithdrawalPage() {
       } catch { /* non-critical */ }
     };
     fetchChargeInfo();
-  }, [accessToken]); // re-run only on mount (amount refresh optional)
-
-  const handleAmountChange = (e) => {
-    const raw = e.target.value.replace(/[^0-9]/g, "");
-    setAmount(raw);
-    setAmountError("");
-  };
+  }, [accessToken]);
 
   const handleSearch = useCallback(async () => {
-    const amt = Number(amount);
-    if (!amt || amt < 500) { setAmountError("Minimum amount is ₦500."); return; }
-    if (!selectedDenom) { setAmountError("Please select a denomination."); return; }
-    setAmountError("");
+    if (!selectedDenom) { setDenomError("Please select a denomination."); return; }
+    setDenomError("");
     setLoading(true);
     setFetchError("");
     try {
@@ -560,12 +703,13 @@ export default function SpecialWithdrawalPage() {
 
       const lat = position?.coords?.latitude;
       const lng = position?.coords?.longitude;
+      if (lat && lng) setUserCoords({ lat, lng });
 
       const params = new URLSearchParams({
         token: accessToken,
         apiType: "swDiscoverMerchants",
-        amount: amt,
         denominationValue: selectedDenom.value,
+        bundleCount: 1,
       });
       if (selectedDenom.id) params.set("denominationId", selectedDenom.id);
       if (lat) params.set("deliveryLat", lat);
@@ -580,9 +724,6 @@ export default function SpecialWithdrawalPage() {
         throw new Error(msg);
       }
 
-      // Actual shape: json.data.data is the merchant array directly, e.g.
-      // { data: { status, message, data: [ { merchantId, displayName, ... } ] } }
-      // Some variants may instead nest it under a "merchants" key, so support both.
       const payload = json?.data?.data;
       const list = Array.isArray(payload) ? payload : (payload?.merchants ?? []);
       // Sort by distance ascending (closest first)
@@ -597,7 +738,7 @@ export default function SpecialWithdrawalPage() {
     } finally {
       setLoading(false);
     }
-  }, [amount, selectedDenom, accessToken]);
+  }, [selectedDenom, accessToken]);
 
   const handleSelectMerchant = (m) => {
     setSelectedMerchant(m);
@@ -665,42 +806,6 @@ export default function SpecialWithdrawalPage() {
         {step === "input" && (
           <div style={{ flex: 1, padding: "18px 16px", overflowY: "auto" }}>
 
-            {/* Amount Input */}
-            <div style={{ marginBottom: 16 }}>
-              <label style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#78350f", marginBottom: 6, letterSpacing: "0.02em" }}>
-                Withdrawal Amount
-              </label>
-              <div style={{ position: "relative" }}>
-                <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", fontSize: 19, fontWeight: 700, color: "#b45309" }}>₦</span>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={amount}
-                  onChange={handleAmountChange}
-                  style={{
-                    width: "100%", padding: "13px 14px 13px 34px",
-                    borderRadius: 14, border: `2px solid ${amountError ? "#dc2626" : "rgba(245,158,11,0.35)"}`,
-                    fontSize: 21, fontWeight: 800, color: "#78350f",
-                    background: "#fff", outline: "none",
-                    boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
-                    boxSizing: "border-box",
-                  }}
-                />
-              </div>
-              {amount && !amountError && (
-                <p style={{ margin: "5px 0 0", fontSize: 12, color: "#a16207" }}>
-                  ₦{fmt(amount)} requested
-                </p>
-              )}
-              {amountError && (
-                <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 5 }}>
-                  <AlertCircle style={{ width: 13, height: 13, color: "#dc2626" }} />
-                  <p style={{ margin: 0, fontSize: 12, color: "#dc2626" }}>{amountError}</p>
-                </div>
-              )}
-            </div>
-
             {/* Denomination Picker */}
             <div style={{ marginBottom: 20 }}>
               <label style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#78350f", marginBottom: 8, letterSpacing: "0.02em" }}>
@@ -713,7 +818,7 @@ export default function SpecialWithdrawalPage() {
                     <motion.button
                       key={d.value}
                       whileTap={{ scale: 0.93 }}
-                      onClick={() => { setSelectedDenom(d); setAmountError(""); }}
+                      onClick={() => { setSelectedDenom(d); setDenomError(""); }}
                       style={{
                         padding: "9px 16px",
                         borderRadius: 99,
@@ -731,6 +836,12 @@ export default function SpecialWithdrawalPage() {
                   );
                 })}
               </div>
+              {denomError && (
+                <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 8 }}>
+                  <AlertCircle style={{ width: 13, height: 13, color: "#dc2626" }} />
+                  <p style={{ margin: 0, fontSize: 12, color: "#dc2626" }}>{denomError}</p>
+                </div>
+              )}
             </div>
 
 
@@ -739,7 +850,7 @@ export default function SpecialWithdrawalPage() {
             <div style={{ display: "flex", gap: 10, background: "rgba(245,158,11,0.07)", border: "1px solid rgba(245,158,11,0.22)", borderRadius: 12, padding: "10px 12px", marginBottom: 20 }}>
               <Banknote style={{ width: 15, height: 15, color: "#d97706", flexShrink: 0, marginTop: 1 }} />
               <p style={{ margin: 0, fontSize: 12, color: "#92400e", lineHeight: 1.55 }}>
-                Special Withdrawal lets you request <strong>specific denominations</strong> of cash from a merchant near you. Each merchant sets their own service charge per denomination.
+                Pick the <strong>mint denomination</strong> you want. We&apos;ll show nearby merchants with their bundle size and fee—then you choose how many bundles to order.
               </p>
             </div>
 
@@ -778,9 +889,6 @@ export default function SpecialWithdrawalPage() {
           <div style={{ flex: 1, padding: "16px 16px", overflowY: "auto" }}>
             {/* Summary pill */}
             <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-              <span style={{ padding: "6px 14px", borderRadius: 99, background: "rgba(146,64,14,0.09)", fontSize: 13, fontWeight: 700, color: "#78350f" }}>
-                ₦{fmt(amount)}
-              </span>
               <span style={{ padding: "6px 14px", borderRadius: 99, background: "rgba(245,158,11,0.13)", fontSize: 13, fontWeight: 700, color: "#b45309" }}>
                 {selectedDenom?.label} notes
               </span>
@@ -796,7 +904,7 @@ export default function SpecialWithdrawalPage() {
                 </div>
                 <p style={{ fontSize: 17, fontWeight: 700, color: "#78350f", margin: "0 0 6px" }}>No Merchants Found</p>
                 <p style={{ fontSize: 13, color: "#a16207", margin: "0 0 24px", lineHeight: 1.6, maxWidth: 260 }}>
-                  No merchants currently support this denomination and amount in your area.
+                  No merchants currently support this denomination in your area.
                 </p>
                 <button onClick={() => setStep("input")} style={{ padding: "12px 28px", borderRadius: 12, background: "linear-gradient(135deg, #92400e, #d97706)", border: "none", fontSize: 14, fontWeight: 700, color: "#fff", cursor: "pointer" }}>
                   Try Different Options
@@ -825,9 +933,8 @@ export default function SpecialWithdrawalPage() {
           {showConfirm && selectedMerchant && (
             <ConfirmSheet
               merchant={selectedMerchant}
-              amount={amount}
-              denomination={selectedDenom?.value}
               denominationId={selectedMerchant?.denominationId || denomId || selectedDenom?.id}
+              userCoords={userCoords}
               accessToken={accessToken}
               onClose={() => setShowConfirm(false)}
               onSuccess={() => { setShowConfirm(false); setStep("success"); }}
