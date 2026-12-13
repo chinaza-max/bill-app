@@ -1016,7 +1016,10 @@ const TransferPage = () => {
           }}
         >
           <div className="flex items-center justify-between px-4 pt-2 pb-3">
-            <motion.button whileTap={{ scale: 0.88 }} onClick={() => handleTabChange("p2p")}
+            <motion.button whileTap={{ scale: 0.88 }} onClick={() => {
+              const from = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("from") : null;
+              handleTabChange(from === "specialWithdrawal" ? "specialWithdrawal" : "p2p");
+            }}
               className="flex items-center gap-1" style={{ color: "#FF9500" }}>
               <ArrowLeft className="h-5 w-5" />
               <span className="text-[17px]">Back</span>
