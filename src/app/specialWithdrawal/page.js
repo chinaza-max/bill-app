@@ -1140,7 +1140,7 @@ export default function SpecialWithdrawalPage() {
             <ErrorModal
               message={errorModalMsg}
               onClose={() => setErrorModalMsg("")}
-              onDeposit={() => router.push("/p2p/transfer?from=specialWithdrawal")}
+              onDeposit={() => router.push("/userProfile/fundwallet?from=specialWithdrawal")}
             />
           )}
         </AnimatePresence>
