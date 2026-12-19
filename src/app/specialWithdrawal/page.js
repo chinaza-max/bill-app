@@ -204,13 +204,6 @@ const fmt = (n) => Number(n || 0).toLocaleString("en-NG");
 // ─── Availability Badge ────────────────────────────────────────────────────────
 const AvailBadge = ({ status }) => {
   const isAvail = status === "Available";
-  const cardCompanyFee =
-    merchant.chargeBearer === "Merchant"
-      ? 0
-      : merchant.chargeBearer === "Both"
-        ? Math.round((merchant.companyTotalCharge ?? 0) / 2)
-        : (merchant.companyTotalCharge ?? 0);
-  const cardTotalCharge = (merchant.merchantServiceCharge ?? merchant.chargePerBundle ?? 0) + cardCompanyFee;
 
   return (
     <span
@@ -385,14 +378,6 @@ const ConfirmSheet = ({ merchant, denominationId, userCoords, accessToken, onClo
       }
     };
     fetchQuote();
-    const cardCompanyFee =
-      merchant.chargeBearer === "Merchant"
-        ? 0
-        : merchant.chargeBearer === "Both"
-          ? Math.round((merchant.companyTotalCharge ?? 0) / 2)
-          : (merchant.companyTotalCharge ?? 0);
-    const cardTotalCharge = (merchant.merchantServiceCharge ?? merchant.chargePerBundle ?? 0) + cardCompanyFee;
-
     return () => { cancelled = true; };
   }, [accessToken, resolvedDenomId, resolvedMerchantId, bundleCount, userCoords]);
 
@@ -458,14 +443,6 @@ const ConfirmSheet = ({ merchant, denominationId, userCoords, accessToken, onClo
         : rawCompanyCharge;
   const totalServiceCharge = merchantCharge + customerPlatformFee;
   const totalPayable = quotation?.totalAmount ?? (cashAmount + totalServiceCharge + transportCharge);
-
-  const cardCompanyFee =
-    merchant.chargeBearer === "Merchant"
-      ? 0
-      : merchant.chargeBearer === "Both"
-        ? Math.round((merchant.companyTotalCharge ?? 0) / 2)
-        : (merchant.companyTotalCharge ?? 0);
-  const cardTotalCharge = (merchant.merchantServiceCharge ?? merchant.chargePerBundle ?? 0) + cardCompanyFee;
 
   return (
     <div style={{
@@ -633,14 +610,6 @@ const ErrorModal = ({ message, onClose, onDeposit }) => {
     message.toLowerCase().includes("need ₦");
 
   const isDisabledError = message.toLowerCase().includes("disabled");
-
-  const cardCompanyFee =
-    merchant.chargeBearer === "Merchant"
-      ? 0
-      : merchant.chargeBearer === "Both"
-        ? Math.round((merchant.companyTotalCharge ?? 0) / 2)
-        : (merchant.companyTotalCharge ?? 0);
-  const cardTotalCharge = (merchant.merchantServiceCharge ?? merchant.chargePerBundle ?? 0) + cardCompanyFee;
 
   return (
     <div
