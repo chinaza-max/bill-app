@@ -5,12 +5,16 @@ import { useState, useEffect } from "react";
 import { decryptData } from "../../utils/data-encryption";
 import { setUser } from "@/store/slice";
 import getErrorMessage from "@/app/component/error";
+import { useLocationService } from "@/hooks/locationService";
 
 const ProtectedLayout = ({ children }) => {
   const router = useRouter();
   const dispatch = useDispatch();
   const { isAuthenticated, accessToken } = useSelector((state) => state.user);
   const [loading, setLoading] = useState(true);
+
+  // Keep user coordinates synced continuously whenever logged in
+  useLocationService(accessToken);
 
   useEffect(() => {
     const fetchUserData = async () => {

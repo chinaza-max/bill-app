@@ -876,14 +876,40 @@ export default function SpecialWithdrawalPage() {
     setLoading(true);
     setFetchError("");
     try {
-      // Get user location
+      // Get fresh high-accuracy user location (fallback to standard if needed)
       const position = await new Promise((res, rej) =>
-        navigator.geolocation.getCurrentPosition(res, rej, { timeout: 8000 })
-      ).catch(() => null);
+        navigator.geolocation.getCurrentPosition(res, rej, {
+          enableHighAccuracy: true,
+          timeout: 8000,
+          maximumAge: 0,
+        })
+      ).catch(() =>
+        new Promise((res, rej) =>
+          navigator.geolocation.getCurrentPosition(res, rej, {
+            enableHighAccuracy: false,
+            timeout: 5000,
+            maximumAge: 0,
+          })
+        ).catch(() => null)
+      );
 
       const lat = position?.coords?.latitude;
       const lng = position?.coords?.longitude;
-      if (lat && lng) setUserCoords({ lat, lng });
+      if (lat && lng) {
+        setUserCoords({ lat, lng });
+        // Also persist fresh coordinates to the user's profile
+        fetch("/api/user", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+          body: JSON.stringify({
+            accessToken,
+            apiType: "updateUser",
+            role: "user",
+            lat: String(lat),
+            lng: String(lng),
+          }),
+        }).catch(() => {});
+      }
 
       const params = new URLSearchParams({
         token: accessToken,

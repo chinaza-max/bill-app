@@ -72,7 +72,6 @@ const API_TYPE_TIERS = {
     "getChargeSummary",
   ],
   restricted: [
-    "updateUser",
     "updateToken",
     "orderAcceptOrCancel",
     "submitSupportRequest",
@@ -92,6 +91,7 @@ const API_TYPE_TIERS = {
   ],
   general: [
     "userData",
+    "updateUser",
     "getTransactionHistory",
     "getTransactionHistoryOrder",
     "getChatHistory",
