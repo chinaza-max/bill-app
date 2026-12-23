@@ -23,6 +23,7 @@ import {
   Navigation,
   TrendingUp,
   Lock,
+  Banknote,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSelector } from "react-redux";
@@ -755,6 +756,7 @@ const MerchantApp = () => {
 
   useEffect(() => {
     router.prefetch("userProfile/merchantProfile/merchantHome/createAds");
+    router.prefetch("userProfile/merchantProfile/merchantHome/settings/specialWithdrawal");
     router.prefetch("userProfile/merchantProfile/merchantHome/viewAds");
     router.prefetch("userProfile/merchantProfile/merchantHome/settings");
     router.prefetch("home/notification");
@@ -944,9 +946,9 @@ const MerchantApp = () => {
               />
             </div>
 
-            {/* Create Ad Button */}
+            {/* Create Ad Buttons — Normal Cash vs Mint Request */}
             <motion.div
-              className="mt-5"
+              className="mt-5 grid grid-cols-2 gap-3"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.3 }}
@@ -954,7 +956,7 @@ const MerchantApp = () => {
               <motion.button
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
-                className="w-full bg-gradient-to-r from-green-600 to-emerald-700 text-white rounded-2xl py-3.5 px-6 shadow-lg flex items-center justify-center space-x-2 relative overflow-hidden group"
+                className="w-full bg-gradient-to-r from-green-600 to-emerald-700 text-white rounded-2xl py-3.5 px-3 shadow-lg flex items-center justify-center space-x-2 relative overflow-hidden group"
                 onClick={() =>
                   handleTabChange(
                     "userProfile/merchantProfile/merchantHome/createAds"
@@ -962,9 +964,26 @@ const MerchantApp = () => {
                 }
               >
                 <motion.div className="absolute inset-0 bg-gradient-to-r from-emerald-500 to-green-600 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                <Package2 className="h-5 w-5 relative z-10" />
-                <span className="text-base font-semibold relative z-10">
-                  Create New Ad
+                <Package2 className="h-5 w-5 relative z-10 flex-shrink-0" />
+                <span className="text-sm font-semibold relative z-10 text-left leading-tight">
+                  Normal Cash Ad
+                </span>
+              </motion.button>
+
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                className="w-full bg-gradient-to-r from-amber-600 to-amber-700 text-white rounded-2xl py-3.5 px-3 shadow-lg flex items-center justify-center space-x-2 relative overflow-hidden group"
+                onClick={() =>
+                  handleTabChange(
+                    "userProfile/merchantProfile/merchantHome/settings/specialWithdrawal"
+                  )
+                }
+              >
+                <motion.div className="absolute inset-0 bg-gradient-to-r from-amber-500 to-amber-600 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                <Banknote className="h-5 w-5 relative z-10 flex-shrink-0" />
+                <span className="text-sm font-semibold relative z-10 text-left leading-tight">
+                  Mint Request Ad
                 </span>
               </motion.button>
             </motion.div>
