@@ -611,14 +611,25 @@ const MerchantApp = () => {
   const fetchHasMerchantAds = useCallback(async () => {
     if (accessToken) {
       try {
-        const queryParams = new URLSearchParams({
+        const adsParams = new URLSearchParams({
           token: accessToken,
           apiType: "hasMerchantAds",
         }).toString();
-        const result = await checkMerchantAds("/api/user?" + queryParams);
+        const swParams = new URLSearchParams({
+          token: accessToken,
+          apiType: "getMerchantSWCharges",
+        }).toString();
 
-        const hasAds = result?.data?.data ?? result?.data ?? true;
-        if (!hasAds) setShowAdsSetupDialog(true);
+        const [result, swRes] = await Promise.all([
+          checkMerchantAds("/api/user?" + adsParams),
+          fetch("/api/user?" + swParams).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        ]);
+
+        const hasNormalAds = Boolean(result?.data?.data ?? result?.data ?? true);
+        const swList = swRes?.data?.data ?? swRes?.data ?? [];
+        const hasMintAds = Array.isArray(swList) && swList.some((c) => !c?.isDeleted);
+
+        if (!hasNormalAds && !hasMintAds) setShowAdsSetupDialog(true);
       } catch (error) {
         console.error("Error checking merchant ads:", error);
       }
