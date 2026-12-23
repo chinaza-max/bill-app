@@ -288,12 +288,8 @@ const MerchantCard = ({ merchant, onSelect, index }) => {
             <AvailBadge status={merchant.availability} />
           </div>
 
-          {/* Meta row: rating · distance · state · ETA */}
+          {/* Meta row: distance · location/state */}
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <span style={{ display: "flex", alignItems: "center", gap: 2, fontSize: 12, color: "#a16207" }}>
-              <Star style={{ width: 11, height: 11, fill: "#f59e0b", color: "#f59e0b" }} />
-              {Number(merchant.rating || 0).toFixed(1)}
-            </span>
             <span style={{ display: "flex", alignItems: "center", gap: 2, fontSize: 12, color: "#a16207" }}>
               <MapPin style={{ width: 11, height: 11 }} />
               {merchant.distanceFormatted || "—"}
@@ -303,10 +299,6 @@ const MerchantCard = ({ merchant, onSelect, index }) => {
                 {merchant.state}
               </span>
             )}
-            <span style={{ display: "flex", alignItems: "center", gap: 2, fontSize: 12, color: "#a16207" }}>
-              <Clock style={{ width: 11, height: 11 }} />
-              {merchant.estimatedDeliveryTime || "—"}
-            </span>
           </div>
 
           {/* Bundle pricing preview */}
