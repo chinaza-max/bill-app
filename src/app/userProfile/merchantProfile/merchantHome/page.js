@@ -298,11 +298,10 @@ const AdsSetupDialog = ({ onClose, onSetupAds, pricingImage }) => {
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.15 * i }}
-                      className={`rounded-xl px-3 py-4 flex flex-col items-center gap-1 shadow-lg ${
-                        i === 1
-                          ? "bg-cyan-400 text-white scale-110"
-                          : "bg-white/20 text-white/90"
-                      }`}
+                      className={`rounded-xl px-3 py-4 flex flex-col items-center gap-1 shadow-lg ${i === 1
+                        ? "bg-cyan-400 text-white scale-110"
+                        : "bg-white/20 text-white/90"
+                        }`}
                     >
                       <span className="text-lg">
                         {i === 0 ? "🪙" : i === 1 ? "💳" : "👜"}
@@ -969,9 +968,8 @@ const MerchantApp = () => {
               onClick={() =>
                 router.push("/userProfile/merchantProfile/merchantHome")
               }
-              className={`flex flex-col items-center p-2 ${
-                activeTab === "home" ? "text-emerald-600" : "text-emerald-400"
-              }`}
+              className={`flex flex-col items-center p-2 ${activeTab === "home" ? "text-emerald-600" : "text-emerald-400"
+                }`}
             >
               <Home className="h-6 w-6" />
               <span className="text-xs mt-1">Home</span>
@@ -979,9 +977,8 @@ const MerchantApp = () => {
             <motion.button
               whileTap={{ scale: 0.95 }}
               onClick={() => handleTabChange("orders")}
-              className={`flex flex-col items-center p-2 relative ${
-                activeTab === "orders" ? "text-emerald-600" : "text-emerald-400"
-              }`}
+              className={`flex flex-col items-center p-2 relative ${activeTab === "orders" ? "text-emerald-600" : "text-emerald-400"
+                }`}
             >
               <div className="relative">
                 <ShoppingBag className="h-6 w-6" />
@@ -1000,9 +997,8 @@ const MerchantApp = () => {
                   "userProfile/merchantProfile/merchantHome/settings"
                 )
               }
-              className={`flex flex-col items-center p-2 ${
-                activeTab === "history" ? "text-emerald-600" : "text-emerald-400"
-              }`}
+              className={`flex flex-col items-center p-2 ${activeTab === "history" ? "text-emerald-600" : "text-emerald-400"
+                }`}
             >
               <Settings className="h-6 w-6" />
               <span className="text-xs mt-1">Settings</span>
@@ -1012,9 +1008,8 @@ const MerchantApp = () => {
               onClick={() =>
                 router.push("/userProfile/merchantProfile/merchantHome/viewAds")
               }
-              className={`flex flex-col items-center p-2 ${
-                activeTab === "p2p" ? "text-emerald-600" : "text-emerald-400"
-              }`}
+              className={`flex flex-col items-center p-2 ${activeTab === "p2p" ? "text-emerald-600" : "text-emerald-400"
+                }`}
             >
               <Package2 className="h-6 w-6" />
               <span className="text-xs mt-1">View Ads</span>
