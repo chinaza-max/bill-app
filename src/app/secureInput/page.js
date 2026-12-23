@@ -5,7 +5,6 @@ import { X, Delete, ArrowRight, Loader2, ArrowLeft, AlertCircle } from "lucide-r
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEnterPassCode } from "@/hooks/useAuth";
-import { Dosis } from "next/font/google";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useDispatch } from "react-redux";
 import { setUser, setPasscodeStatus } from "@/store/slice";
@@ -18,8 +17,6 @@ import {
   getDecryptedData,
 } from "../../utils/encryption";
 import getErrorMessage from "@/app/component/error";
-
-const dosis = Dosis({ subsets: ["latin"], weight: ["400", "600", "700"] });
 
 const LOCKOUT_DURATION = 30 * 60 * 1000;
 const MAX_ATTEMPTS = 7;
@@ -359,7 +356,7 @@ const SecureLogin = () => {
             height={100}
           />
         </div>
-        <div className={`${dosis.className} text-2xl text-gray-800 text-center`}>
+        <div className="font-sans text-2xl text-gray-800 text-center">
           Unlocking Convenience
         </div>
       </div>
