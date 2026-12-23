@@ -22,7 +22,6 @@
     "@tanstack/react-query-devtools": "^5.66.0",
     "agora-rtc-sdk-ng": "^4.24.2",
     "axios": "^1.7.9",
-    "canvas": "^3.0.0",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
     "crypto-js": "^4.2.0",
