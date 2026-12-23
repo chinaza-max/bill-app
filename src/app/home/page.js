@@ -1108,7 +1108,7 @@ const MobileApp = () => {
     setTourDone(true);
   }, []);
 
-  // ── Once tourDone flips true, flush any sheets that were computed while
+  // ── Once tourDone flips true, flush any sheets  were computed while
   //    the tour was running (stored in pendingSheetQueueRef). ────────────
   useEffect(() => {
     if (!tourDone) return;
