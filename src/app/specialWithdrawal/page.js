@@ -298,7 +298,7 @@ const MerchantCard = ({ merchant, onSelect, index }) => {
               <MapPin style={{ width: 11, height: 11 }} />
               {merchant.distanceFormatted || "—"}
             </span>
-            {merchant.state && (
+            {merchant.state && merchant.state !== "Unknown" && (
               <span style={{ fontSize: 12, color: "#a16207", background: "rgba(245,158,11,0.12)", padding: "1px 7px", borderRadius: 99, fontWeight: 600 }}>
                 {merchant.state}
               </span>
