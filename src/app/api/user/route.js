@@ -560,7 +560,7 @@ export async function POST(req) {
           { headers: { Authorization: `Bearer ${accessToken}` } }
         );
         break;
-
+      //
       case "saveMerchantSWProfile":
         response = await axiosInstance.post(
           "/user/sw/merchant/profile",
