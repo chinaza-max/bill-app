@@ -140,6 +140,7 @@ export default function MerchantSWSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingCharges, setSavingCharges] = useState(false);
+  const [activeInfoKey, setActiveInfoKey] = useState(null);
   const [toast, setToast] = useState(null); // { type: "success"|"error", message }
 
   // ── Profile State
@@ -150,7 +151,8 @@ export default function MerchantSWSettingsPage() {
 
   // ── Denomination Charges State
   const [denominations, setDenominations] = useState([]);
-  const [charges, setCharges] = useState({});     // { denomId: chargeNaira }
+  const [charges, setCharges] = useState({});           // { denomId: chargePerBundle }
+  const [bundleAmounts, setBundleAmounts] = useState({}); // { denomId: amountPerBundle }
   const [enabledDenoms, setEnabledDenoms] = useState({}); // { denomId: boolean }
 
   // ── Platform Charge Info (read-only)
@@ -233,13 +235,16 @@ export default function MerchantSWSettingsPage() {
         : (chargePayload?.charges ?? []);
 
       const chargesMap = {};
+      const bundleAmountsMap = {};
       const enabledMap = {};
       denomList.forEach((d) => {
         const existing = chargeList.find((c) => c.denominationId === d.id || c.denominationValue === d.value);
         chargesMap[d.id] = existing?.charge ?? "";
+        bundleAmountsMap[d.id] = existing?.amountPerBundle ?? "";
         enabledMap[d.id] = !!existing;
       });
       setCharges(chargesMap);
+      setBundleAmounts(bundleAmountsMap);
       setEnabledDenoms(enabledMap);
     } catch { /* ignore */ }
   }, [accessToken]);
@@ -281,24 +286,34 @@ export default function MerchantSWSettingsPage() {
 
   // ── Save Denomination Charges ──────────────────────────────────────────────
   const handleSaveCharges = async () => {
-    const payload = denominations
-      .filter((d) => enabledDenoms[d.id])
-      .map((d) => ({
-        denominationId: d.id,
-       // denominationValue: d.value,
-        charge: Number(charges[d.id] || 0),
-      }));
-
-    if (payload.length === 0) {
-      showToast("error", "Enable at least one denomination to save charges.");
+    const enabledList = denominations.filter((d) => enabledDenoms[d.id]);
+    if (enabledList.length === 0) {
+      showToast("error", "Enable at least one denomination to save bundle pricing.");
       return;
     }
 
-    const invalid = payload.find((p) => !p.charge || p.charge <= 0);
-    if (invalid) {
-      showToast("error", "All enabled denominations must have a service charge greater than ₦0.");
-      return;
+    for (const d of enabledList) {
+      const amtPerBundle = Number(bundleAmounts[d.id] || 0);
+      const chg = charges[d.id] === "" || charges[d.id] === undefined ? -1 : Number(charges[d.id]);
+      if (!amtPerBundle || amtPerBundle <= 0) {
+        showToast("error", `Enter Amount / Bundle (> ₦0) for ₦${fmt(d.value)}.`);
+        return;
+      }
+      if (amtPerBundle % d.value !== 0) {
+        showToast("error", `Amount / Bundle for ₦${fmt(d.value)} must be a multiple of ₦${fmt(d.value)}.`);
+        return;
+      }
+      if (Number.isNaN(chg) || chg < 0) {
+        showToast("error", `Enter a valid Charge / Bundle (₦0 or more) for ₦${fmt(d.value)}.`);
+        return;
+      }
     }
+
+    const payload = enabledList.map((d) => ({
+      denominationId: d.id,
+      charge: Number(charges[d.id] || 0),
+      amountPerBundle: Number(bundleAmounts[d.id]),
+    }));
 
     setSavingCharges(true);
     try {
@@ -309,7 +324,7 @@ export default function MerchantSWSettingsPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json?.message || json?.details || "Failed to save");
-      showToast("success", "Denomination charges saved!");
+      showToast("success", "Denomination bundle pricing saved!");
     } catch (e) {
       showToast("error", e.message || "Failed to save charges.");
     } finally {
@@ -508,9 +523,9 @@ export default function MerchantSWSettingsPage() {
           )}
 
           {/* ── Denomination Charges ── */}
-          <Section title="Denomination Charges" icon={Banknote} collapsible defaultOpen>
+          <Section title="Denomination Bundle Pricing" icon={Banknote} collapsible defaultOpen>
             <p style={{ margin: "0 0 14px", fontSize: 12, color: "#a16207", lineHeight: 1.6 }}>
-              Enable each denomination you can provide and set your flat service charge (₦) for it. Customers see the exact naira amount before choosing you.
+              Enable each denomination you offer and set your <strong>Amount per Bundle (₦)</strong> (e.g. 15,000) and <strong>Charge per Bundle (₦)</strong> (e.g. 1,000). Customers pick the number of bundles and pay the computed total.
             </p>
 
             {denominations.length === 0 ? (
@@ -520,48 +535,112 @@ export default function MerchantSWSettingsPage() {
                 const isEnabled = enabledDenoms[d.id] ?? false;
                 return (
                   <div key={d.id} style={{
-                    display: "flex", alignItems: "center", gap: 12,
                     padding: "12px 0",
                     borderBottom: "1px solid rgba(245,158,11,0.12)",
                   }}>
-                    {/* Denom Label */}
-                    <div style={{
-                      width: 56, height: 30, borderRadius: 8, flexShrink: 0,
-                      background: isEnabled ? "linear-gradient(135deg, #92400e, #d97706)" : "#f3f4f6",
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                      fontSize: 13, fontWeight: 800, color: isEnabled ? "#fff" : "#9ca3af",
-                      transition: "all 0.2s ease",
-                    }}>
-                      {DENOMINATION_LABELS[d.value] || `₦${fmt(d.value)}`}
-                    </div>
+                    {/* Top row: Denom Label + Toggle */}
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: isEnabled ? 10 : 0 }}>
+                      <div style={{
+                        minWidth: 60, height: 30, padding: "0 10px", borderRadius: 8,
+                        background: isEnabled ? "linear-gradient(135deg, #92400e, #d97706)" : "#f3f4f6",
+                        display: "inline-flex", alignItems: "center", justifyContent: "center",
+                        fontSize: 13, fontWeight: 800, color: isEnabled ? "#fff" : "#9ca3af",
+                        transition: "all 0.2s ease",
+                      }}>
+                        {DENOMINATION_LABELS[d.value] || `₦${fmt(d.value)}`}
+                      </div>
 
-                    {/* Charge Input */}
-                    <div style={{ flex: 1, position: "relative" }}>
-                      <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 13, color: isEnabled ? "#b45309" : "#d1d5db", fontWeight: 700, pointerEvents: "none" }}>₦</span>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        placeholder="e.g. 50"
-                        value={charges[d.id] ?? ""}
-                        disabled={!isEnabled}
-                        onChange={(e) => setCharges((prev) => ({ ...prev, [d.id]: e.target.value }))}
-                        style={{
-                          width: "100%", padding: "9px 11px 9px 24px",
-                          borderRadius: 10, border: "2px solid",
-                          borderColor: isEnabled ? "rgba(245,158,11,0.35)" : "rgba(0,0,0,0.08)",
-                          fontSize: 14, fontWeight: 700, color: "#78350f",
-                          background: isEnabled ? "#fffbeb" : "#f9fafb",
-                          outline: "none", boxSizing: "border-box",
-                          cursor: isEnabled ? "text" : "not-allowed",
-                        }}
+                      <ToggleSwitch
+                        enabled={isEnabled}
+                        onToggle={() => setEnabledDenoms((prev) => ({ ...prev, [d.id]: !prev[d.id] }))}
                       />
                     </div>
 
-                    {/* Toggle */}
-                    <ToggleSwitch
-                      enabled={isEnabled}
-                      onToggle={() => setEnabledDenoms((prev) => ({ ...prev, [d.id]: !prev[d.id] }))}
-                    />
+                    {/* Bundle Amount + Charge Inputs */}
+                    {isEnabled && (
+                      <div>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                          <div>
+                            <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 4 }}>
+                              <label style={{ fontSize: 10, fontWeight: 700, color: "#92400e", textTransform: "uppercase" }}>
+                                Amount per bundle
+                              </label>
+                              <button
+                                type="button"
+                                aria-label="More info about amount per bundle"
+                                onClick={() => setActiveInfoKey((prev) => prev === `amount-${d.id}` ? null : `amount-${d.id}`)}
+                                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", display: "inline-flex", color: "#d97706" }}
+                              >
+                                <Info style={{ width: 13, height: 13 }} />
+                              </button>
+                            </div>
+                            <div style={{ position: "relative" }}>
+                              <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 13, color: "#b45309", fontWeight: 700, pointerEvents: "none" }}>₦</span>
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                placeholder="e.g. 15000"
+                                value={bundleAmounts[d.id] ?? ""}
+                                onChange={(e) => setBundleAmounts((prev) => ({ ...prev, [d.id]: e.target.value.replace(/[^0-9]/g, "") }))}
+                                style={{
+                                  width: "100%", padding: "9px 10px 9px 24px",
+                                  borderRadius: 10, border: "2px solid rgba(245,158,11,0.35)",
+                                  fontSize: 14, fontWeight: 700, color: "#78350f",
+                                  background: "#fffbeb", outline: "none", boxSizing: "border-box",
+                                }}
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 4 }}>
+                              <label style={{ fontSize: 10, fontWeight: 700, color: "#92400e", textTransform: "uppercase" }}>
+                                Charge per bundle
+                              </label>
+                              <button
+                                type="button"
+                                aria-label="More info about charge per bundle"
+                                onClick={() => setActiveInfoKey((prev) => prev === `charge-${d.id}` ? null : `charge-${d.id}`)}
+                                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", display: "inline-flex", color: "#d97706" }}
+                              >
+                                <Info style={{ width: 13, height: 13 }} />
+                              </button>
+                            </div>
+                            <div style={{ position: "relative" }}>
+                              <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 13, color: "#b45309", fontWeight: 700, pointerEvents: "none" }}>₦</span>
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                placeholder="e.g. 1000"
+                                value={charges[d.id] ?? ""}
+                                onChange={(e) => setCharges((prev) => ({ ...prev, [d.id]: e.target.value.replace(/[^0-9]/g, "") }))}
+                                style={{
+                                  width: "100%", padding: "9px 10px 9px 24px",
+                                  borderRadius: 10, border: "2px solid rgba(245,158,11,0.35)",
+                                  fontSize: 14, fontWeight: 700, color: "#78350f",
+                                  background: "#fffbeb", outline: "none", boxSizing: "border-box",
+                                }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {(activeInfoKey === `amount-${d.id}` || activeInfoKey === `charge-${d.id}`) && (
+                          <div style={{
+                            marginTop: 8, padding: "8px 10px", borderRadius: 8,
+                            background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.25)",
+                            display: "flex", alignItems: "flex-start", gap: 6,
+                          }}>
+                            <Info style={{ width: 13, height: 13, color: "#b45309", flexShrink: 0, marginTop: 2 }} />
+                            <p style={{ margin: 0, fontSize: 11, color: "#78350f", lineHeight: 1.5 }}>
+                              {activeInfoKey === `amount-${d.id}`
+                                ? `Total cash value you hand out for 1 bundle of ₦${fmt(d.value)} notes (must be a multiple of ₦${fmt(d.value)}, e.g. ₦15,000).`
+                                : "Your service fee charged per bundle selected by the customer (e.g. ₦1,000 per bundle)."}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })

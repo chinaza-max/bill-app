@@ -3,36 +3,7 @@ import { useSelector } from "react-redux";
 import useRequest from "@/hooks/useRequest";
 
 // ----------------------------------------------------
-// MOVING AVERAGE FILTER
-// ----------------------------------------------------
-class LocationFilter {
-  constructor(windowSize = 5) {
-    this.history = [];
-    this.windowSize = windowSize;
-  }
-
-  add(lat, lng, accuracy) {
-    this.history.push({ lat, lng, accuracy });
-    if (this.history.length > this.windowSize) {
-      this.history.shift();
-    }
-    return this.getSmoothed();
-  }
-
-  getSmoothed() {
-    const avgLat =
-      this.history.reduce((s, p) => s + p.lat, 0) / this.history.length;
-    const avgLng =
-      this.history.reduce((s, p) => s + p.lng, 0) / this.history.length;
-    const avgAccuracy =
-      this.history.reduce((s, p) => s + p.accuracy, 0) / this.history.length;
-
-    return { lat: avgLat, lng: avgLng, accuracy: avgAccuracy };
-  }
-}
-
-// ----------------------------------------------------
-// HAVERSINE DISTANCE FOR OUTLIER FILTERING
+// HAVERSINE DISTANCE (meters)
 // ----------------------------------------------------
 function haversine(lat1, lon1, lat2, lon2) {
   const R = 6371e3;
@@ -58,83 +29,79 @@ export const useLocationService = (accessToken) => {
 
   const [lastLocationUpdate, setLastLocationUpdate] = useState(null);
   const [locationError, setLocationError] = useState(null);
-  const [isRetrying, setIsRetrying] = useState(false);
   const [currentAccuracy, setCurrentAccuracy] = useState(null);
 
   const [locationStatus, setLocationStatus] = useState("idle");
 
-  const { request, error } = useRequest();
+  const { request } = useRequest();
   const reduxAccessToken = useSelector((s) => s.user.accessToken);
   accessToken = accessToken || reduxAccessToken;
 
-  const filterRef = useRef(new LocationFilter(5));
-  const lastGoodLocationRef = useRef(null);
-
+  const lastSentRef = useRef(null); // { lat, lng, accuracy, time }
+  const watchIdRef = useRef(null);
   const intervalRef = useRef(null);
   const retryIntervalRef = useRef(null);
-
-  const pendingUpdateRef = useRef(null);
-  const isPageVisibleRef = useRef(true);
+  const inFlightRef = useRef(false);
 
   // ----------------------------------------------------
-  // OUTLIER CHECK (More lenient: 1500m)
-  // Works much better indoors / poor GPS
+  // SEND LOCATION TO SERVER (deduplicated)
   // ----------------------------------------------------
-  const isOutlier = (lat, lng) => {
-    if (!lastGoodLocationRef.current) return false;
+  const sendLocationToServer = useCallback(
+    async (lat, lng, accuracy, force = false) => {
+      if (!accessToken || lat == null || lng == null) return false;
 
-    const d = haversine(
-      lastGoodLocationRef.current.lat,
-      lastGoodLocationRef.current.lng,
-      lat,
-      lng
-    );
+      const now = Date.now();
+      const prev = lastSentRef.current;
 
-    return d > 1500; // less sensitive indoors
-  };
+      // Skip if position barely changed (< 5m) and we already sent within 20s,
+      // unless forced or new reading is significantly more accurate.
+      if (!force && prev) {
+        const movedMeters = haversine(prev.lat, prev.lng, lat, lng);
+        const ageMs = now - prev.time;
+        const muchMoreAccurate = accuracy != null && prev.accuracy != null && accuracy < prev.accuracy * 0.6;
+        if (movedMeters < 5 && ageMs < 20000 && !muchMoreAccurate) {
+          return true;
+        }
+      }
 
-  // ----------------------------------------------------
-  // SEND LOCATION TO SERVER
-  // ----------------------------------------------------
-  const sendLocationToServer = async (lat, lng, accuracy) => {
-    try {
-      setLocationStatus("pending");
+      if (inFlightRef.current) return true;
+      inFlightRef.current = true;
 
-      const updatePromise = request("/api/user", "POST", {
-        lat: lat + "",
-        lng: lng + "",
-        role: "user",
-        accessToken,
-        apiType: "updateUser",
-      });
+      try {
+        setLocationStatus("pending");
 
-      pendingUpdateRef.current = updatePromise;
-      await updatePromise;
+        const res = await request("/api/user", "POST", {
+          lat: String(lat),
+          lng: String(lng),
+          role: "user",
+          accessToken,
+          apiType: "updateUser",
+        });
 
-      if (!error) {
-        pendingUpdateRef.current = null;
+        if (res?.status >= 400) {
+          throw new Error(res?.message || "Server rejected location");
+        }
+
+        lastSentRef.current = { lat, lng, accuracy, time: Date.now() };
         setLocationStatus("success");
         setLastLocationUpdate(new Date());
         setCurrentAccuracy(accuracy);
-
-        setTimeout(() => setLocationStatus("idle"), 2500);
+        setTimeout(() => setLocationStatus("idle"), 2000);
         return true;
+      } catch (err) {
+        console.log("❌ Failed to send location:", err);
+        setLocationStatus("error");
+        setTimeout(() => setLocationStatus("idle"), 3000);
+        return false;
+      } finally {
+        inFlightRef.current = false;
       }
-
-      throw new Error("Server rejected location");
-    } catch (err) {
-      console.log("❌ Failed to send:", err);
-      setLocationStatus("error");
-      pendingUpdateRef.current = null;
-
-      setTimeout(() => setLocationStatus("idle"), 3000);
-      return false;
-    }
-  };
+    },
+    [accessToken, request]
+  );
 
   // ----------------------------------------------------
-  // HIGH ACCURACY (BEST EFFORT)
-  // WORKS EVEN WHEN GPS SIGNAL IS WEAK
+  // HIGH ACCURACY (BEST EFFORT, NO AVERAGING DRIFT)
   // ----------------------------------------------------
   const getHighAccuracyLocation = useCallback(() => {
     return new Promise((resolve, reject) => {
@@ -144,103 +111,91 @@ export const useLocationService = (accessToken) => {
       }
 
       let best = null;
+      let settled = false;
 
       const options = {
         enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 5000, // CRITICAL for indoor usage
+        timeout: 12000,
+        maximumAge: 0, // always request a fresh fix, never stale cache
       };
 
+      const clearAll = () => {
+        clearTimeout(fallbackTimer);
+        navigator.geolocation.clearWatch(watchId);
+      };
+
+      const format = (p) => ({
+        lat: p.coords.latitude,
+        lng: p.coords.longitude,
+        latitude: p.coords.latitude,
+        longitude: p.coords.longitude,
+        accuracy: p.coords.accuracy,
+        timestamp: p.timestamp,
+      });
+
       const fallbackTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        clearAll();
         if (best) resolve(format(best));
         else reject(new Error("High accuracy timeout"));
-      }, 16000);
+      }, 12500);
 
       const watchId = navigator.geolocation.watchPosition(
         (pos) => {
-          const { latitude, longitude, accuracy } = pos.coords;
+          if (settled) return;
+          const { accuracy } = pos.coords;
 
-          if (accuracy > 500) return; // ignore extremely bad readings
-          if (isOutlier(latitude, longitude)) return;
+          if (!best || accuracy < best.coords.accuracy) {
+            best = pos;
+          }
 
-          if (!best || accuracy < best.coords.accuracy) best = pos;
-
-          if (accuracy <= 70) {
+          // Resolve immediately once we have a sharp GPS/Wi-Fi fix (<= 30m)
+          if (accuracy <= 30) {
+            settled = true;
             clearAll();
             resolve(format(best));
           }
         },
         (err) => {
+          if (settled) return;
+          settled = true;
           clearAll();
-          reject(err);
+          if (best) resolve(format(best));
+          else reject(err);
         },
         options
       );
-
-      function clearAll() {
-        clearTimeout(fallbackTimer);
-        navigator.geolocation.clearWatch(watchId);
-      }
-
-      function format(p) {
-        const smooth = filterRef.current.add(
-          p.coords.latitude,
-          p.coords.longitude,
-          p.coords.accuracy
-        );
-
-        lastGoodLocationRef.current = {
-          lat: smooth.lat,
-          lng: smooth.lng,
-        };
-
-        return {
-          latitude: smooth.lat,
-          longitude: smooth.lng,
-          accuracy: smooth.accuracy,
-          timestamp: p.timestamp,
-        };
-      }
     });
   }, []);
 
   // ----------------------------------------------------
-  // SIMPLE FALLBACK (MEDIUM ACCURACY)
+  // FALLBACK (STANDARD ACCURACY, FRESH FIX)
   // ----------------------------------------------------
   const getCurrentLocation = useCallback(() => {
     return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error("Geolocation not supported"));
+        return;
+      }
+
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           const { latitude, longitude, accuracy } = pos.coords;
-
-          if (accuracy > 800) {
-            // very weak signal but still usable
-            console.warn("Weak GPS signal accepted");
-          }
-
-          if (isOutlier(latitude, longitude)) {
-            return reject(new Error("Outlier rejected"));
-          }
-
-          const smooth = filterRef.current.add(latitude, longitude, accuracy);
-
-          lastGoodLocationRef.current = {
-            lat: smooth.lat,
-            lng: smooth.lng,
-          };
-
           resolve({
-            latitude: smooth.lat,
-            longitude: smooth.lng,
-            accuracy: smooth.accuracy,
+            lat: latitude,
+            lng: longitude,
+            latitude,
+            longitude,
+            accuracy,
             timestamp: pos.timestamp,
           });
         },
         (err) => reject(err),
         {
-          enableHighAccuracy: false,
-          timeout: 15000,
-          maximumAge: 10000,
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 0,
         }
       );
     });
@@ -250,7 +205,7 @@ export const useLocationService = (accessToken) => {
   // LOCATION STRATEGY
   // ----------------------------------------------------
   const tryGetLocation = useCallback(
-    async (showNotificationOnFail = true) => {
+    async (showNotificationOnFail = true, forceSend = false) => {
       try {
         setLocationError(null);
 
@@ -264,7 +219,8 @@ export const useLocationService = (accessToken) => {
         const ok = await sendLocationToServer(
           loc.latitude,
           loc.longitude,
-          loc.accuracy
+          loc.accuracy,
+          forceSend
         );
 
         if (ok) {
@@ -290,19 +246,45 @@ export const useLocationService = (accessToken) => {
         return false;
       }
     },
-    [getHighAccuracyLocation, getCurrentLocation, accessToken]
+    [getHighAccuracyLocation, getCurrentLocation, sendLocationToServer]
   );
 
   // ----------------------------------------------------
-  // PERIODIC UPDATES
+  // CONTINUOUS WATCH + PERIODIC REFRESH (every 20s)
   // ----------------------------------------------------
   const startLocationUpdates = useCallback(() => {
     clearInterval(intervalRef.current);
+    if (watchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+
+    if (navigator.geolocation) {
+      watchIdRef.current = navigator.geolocation.watchPosition(
+        (pos) => {
+          if (document.visibilityState !== "visible") return;
+          const { latitude, longitude, accuracy } = pos.coords;
+          if (accuracy > 250) return; // avoid overwriting good GPS with coarse cell-tower jumps
+          setLocationPermission("granted");
+          setIsLocationEnabled(true);
+          setShowLocationNotification(false);
+          sendLocationToServer(latitude, longitude, accuracy);
+        },
+        () => {},
+        {
+          enableHighAccuracy: true,
+          maximumAge: 0,
+          timeout: 15000,
+        }
+      );
+    }
 
     intervalRef.current = setInterval(() => {
-      if (isPageVisibleRef.current) tryGetLocation(false);
-    }, 3 * 60 * 1000);
-  }, [tryGetLocation]);
+      if (document.visibilityState === "visible") {
+        tryGetLocation(false);
+      }
+    }, 20000);
+  }, [sendLocationToServer, tryGetLocation]);
 
   // ----------------------------------------------------
   // RETRY LOGIC
@@ -315,13 +297,15 @@ export const useLocationService = (accessToken) => {
 
     retryIntervalRef.current = setInterval(async () => {
       retry++;
-
       const success = await tryGetLocation(false);
-      if (success || retry >= max) {
+      if (success) {
+        clearInterval(retryIntervalRef.current);
+        startLocationUpdates();
+      } else if (retry >= max) {
         clearInterval(retryIntervalRef.current);
       }
-    }, 60000);
-  }, [tryGetLocation]);
+    }, 15000);
+  }, [tryGetLocation, startLocationUpdates]);
 
   // ----------------------------------------------------
   // CLEANUP
@@ -329,12 +313,24 @@ export const useLocationService = (accessToken) => {
   const stopAll = useCallback(() => {
     clearInterval(intervalRef.current);
     clearInterval(retryIntervalRef.current);
+    if (watchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
   }, []);
 
   // ----------------------------------------------------
-  // INITIALIZE
+  // INITIALIZE ON LOGIN / MOUNT & TAB FOCUS
   // ----------------------------------------------------
   useEffect(() => {
+    if (!accessToken) return;
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        tryGetLocation(false, true);
+      }
+    };
+
     const init = async () => {
       if (!navigator.geolocation) {
         setLocationError(new Error("Geolocation not supported"));
@@ -346,27 +342,25 @@ export const useLocationService = (accessToken) => {
           const p = await navigator.permissions.query({
             name: "geolocation",
           });
-
           setLocationPermission(p.state);
-
-          p.onchange = () => {
-            setLocationPermission(p.state);
-          };
+          p.onchange = () => setLocationPermission(p.state);
         } catch {}
       }
 
-      const ok = await tryGetLocation(true);
+      const ok = await tryGetLocation(true, true);
       if (ok) startLocationUpdates();
       else startRetryAttempts();
     };
 
-    if (accessToken) init();
-    return stopAll;
-  }, [accessToken]);
+    init();
+    document.addEventListener("visibilitychange", handleVisibility);
 
-  // ----------------------------------------------------
-  // RETURN API
-  // ----------------------------------------------------
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      stopAll();
+    };
+  }, [accessToken]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return {
     isLocationEnabled,
     locationPermission,

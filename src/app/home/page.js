@@ -1244,9 +1244,9 @@ const MobileApp = () => {
     if (nameVerificationEnabled && !u?.isDisplayNameMerchantSet) return router.push("/userProfile/merchantProfile/merchantProfile2");
     if (faceVerificationEnabled && !u?.isFaceVerified) return router.push("/userProfile/merchantProfile/merchantProfile3");
     const s = u?.MerchantProfile?.accountStatus;
-    if (s === "processing") return router.push("/userProfile/merchantProfile/merchantProfile4");
     if (s === "rejected") return router.push("/userProfile/merchantProfile/merchantProfile5");
     if (s === "suspended") return router.push("/userProfile/merchantProfile/merchantProfile6");
+    if (s === "processing" || !u?.merchantActivated) return router.push("/userProfile/merchantProfile/merchantProfile4");
     return router.push("/userProfile/merchantProfile/merchantHome");
   }, [accessToken, myUserData, router]);
 

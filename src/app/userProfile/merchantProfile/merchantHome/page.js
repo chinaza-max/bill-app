@@ -23,6 +23,7 @@ import {
   Navigation,
   TrendingUp,
   Lock,
+  Banknote,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSelector } from "react-redux";
@@ -298,11 +299,10 @@ const AdsSetupDialog = ({ onClose, onSetupAds, pricingImage }) => {
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.15 * i }}
-                      className={`rounded-xl px-3 py-4 flex flex-col items-center gap-1 shadow-lg ${
-                        i === 1
-                          ? "bg-cyan-400 text-white scale-110"
-                          : "bg-white/20 text-white/90"
-                      }`}
+                      className={`rounded-xl px-3 py-4 flex flex-col items-center gap-1 shadow-lg ${i === 1
+                        ? "bg-cyan-400 text-white scale-110"
+                        : "bg-white/20 text-white/90"
+                        }`}
                     >
                       <span className="text-lg">
                         {i === 0 ? "🪙" : i === 1 ? "💳" : "👜"}
@@ -612,14 +612,25 @@ const MerchantApp = () => {
   const fetchHasMerchantAds = useCallback(async () => {
     if (accessToken) {
       try {
-        const queryParams = new URLSearchParams({
+        const adsParams = new URLSearchParams({
           token: accessToken,
           apiType: "hasMerchantAds",
         }).toString();
-        const result = await checkMerchantAds("/api/user?" + queryParams);
+        const swParams = new URLSearchParams({
+          token: accessToken,
+          apiType: "getMerchantSWCharges",
+        }).toString();
 
-        const hasAds = result?.data?.data ?? result?.data ?? true;
-        if (!hasAds) setShowAdsSetupDialog(true);
+        const [result, swRes] = await Promise.all([
+          checkMerchantAds("/api/user?" + adsParams),
+          fetch("/api/user?" + swParams).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        ]);
+
+        const hasNormalAds = Boolean(result?.data?.data ?? result?.data ?? true);
+        const swList = swRes?.data?.data ?? swRes?.data ?? [];
+        const hasMintAds = Array.isArray(swList) && swList.some((c) => !c?.isDeleted);
+
+        if (!hasNormalAds && !hasMintAds) setShowAdsSetupDialog(true);
       } catch (error) {
         console.error("Error checking merchant ads:", error);
       }
@@ -745,6 +756,7 @@ const MerchantApp = () => {
 
   useEffect(() => {
     router.prefetch("userProfile/merchantProfile/merchantHome/createAds");
+    router.prefetch("userProfile/merchantProfile/merchantHome/settings/specialWithdrawal");
     router.prefetch("userProfile/merchantProfile/merchantHome/viewAds");
     router.prefetch("userProfile/merchantProfile/merchantHome/settings");
     router.prefetch("home/notification");
@@ -934,9 +946,9 @@ const MerchantApp = () => {
               />
             </div>
 
-            {/* Create Ad Button */}
+            {/* Create Ad Buttons — Normal Cash vs Mint Request */}
             <motion.div
-              className="mt-5"
+              className="mt-5 grid grid-cols-2 gap-3"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.3 }}
@@ -944,7 +956,7 @@ const MerchantApp = () => {
               <motion.button
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
-                className="w-full bg-gradient-to-r from-green-600 to-emerald-700 text-white rounded-2xl py-3.5 px-6 shadow-lg flex items-center justify-center space-x-2 relative overflow-hidden group"
+                className="w-full bg-gradient-to-r from-green-600 to-emerald-700 text-white rounded-2xl py-3.5 px-3 shadow-lg flex items-center justify-center space-x-2 relative overflow-hidden group"
                 onClick={() =>
                   handleTabChange(
                     "userProfile/merchantProfile/merchantHome/createAds"
@@ -952,9 +964,26 @@ const MerchantApp = () => {
                 }
               >
                 <motion.div className="absolute inset-0 bg-gradient-to-r from-emerald-500 to-green-600 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                <Package2 className="h-5 w-5 relative z-10" />
-                <span className="text-base font-semibold relative z-10">
-                  Create New Ad
+                <Package2 className="h-5 w-5 relative z-10 flex-shrink-0" />
+                <span className="text-sm font-semibold relative z-10 text-left leading-tight">
+                  Normal Cash Ad
+                </span>
+              </motion.button>
+
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                className="w-full bg-gradient-to-r from-amber-600 to-amber-700 text-white rounded-2xl py-3.5 px-3 shadow-lg flex items-center justify-center space-x-2 relative overflow-hidden group"
+                onClick={() =>
+                  handleTabChange(
+                    "userProfile/merchantProfile/merchantHome/settings/specialWithdrawal"
+                  )
+                }
+              >
+                <motion.div className="absolute inset-0 bg-gradient-to-r from-amber-500 to-amber-600 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                <Banknote className="h-5 w-5 relative z-10 flex-shrink-0" />
+                <span className="text-sm font-semibold relative z-10 text-left leading-tight">
+                  Mint Request Ad
                 </span>
               </motion.button>
             </motion.div>
@@ -969,9 +998,8 @@ const MerchantApp = () => {
               onClick={() =>
                 router.push("/userProfile/merchantProfile/merchantHome")
               }
-              className={`flex flex-col items-center p-2 ${
-                activeTab === "home" ? "text-emerald-600" : "text-emerald-400"
-              }`}
+              className={`flex flex-col items-center p-2 ${activeTab === "home" ? "text-emerald-600" : "text-emerald-400"
+                }`}
             >
               <Home className="h-6 w-6" />
               <span className="text-xs mt-1">Home</span>
@@ -979,9 +1007,8 @@ const MerchantApp = () => {
             <motion.button
               whileTap={{ scale: 0.95 }}
               onClick={() => handleTabChange("orders")}
-              className={`flex flex-col items-center p-2 relative ${
-                activeTab === "orders" ? "text-emerald-600" : "text-emerald-400"
-              }`}
+              className={`flex flex-col items-center p-2 relative ${activeTab === "orders" ? "text-emerald-600" : "text-emerald-400"
+                }`}
             >
               <div className="relative">
                 <ShoppingBag className="h-6 w-6" />
@@ -1000,9 +1027,8 @@ const MerchantApp = () => {
                   "userProfile/merchantProfile/merchantHome/settings"
                 )
               }
-              className={`flex flex-col items-center p-2 ${
-                activeTab === "history" ? "text-emerald-600" : "text-emerald-400"
-              }`}
+              className={`flex flex-col items-center p-2 ${activeTab === "history" ? "text-emerald-600" : "text-emerald-400"
+                }`}
             >
               <Settings className="h-6 w-6" />
               <span className="text-xs mt-1">Settings</span>
@@ -1012,9 +1038,8 @@ const MerchantApp = () => {
               onClick={() =>
                 router.push("/userProfile/merchantProfile/merchantHome/viewAds")
               }
-              className={`flex flex-col items-center p-2 ${
-                activeTab === "p2p" ? "text-emerald-600" : "text-emerald-400"
-              }`}
+              className={`flex flex-col items-center p-2 ${activeTab === "p2p" ? "text-emerald-600" : "text-emerald-400"
+                }`}
             >
               <Package2 className="h-6 w-6" />
               <span className="text-xs mt-1">View Ads</span>

@@ -437,7 +437,12 @@ const FundWalletPage = () => {
         >
           <div className="flex items-center gap-3">
             <button
-              onClick={() => accountDetails ? handleReset() : router.back()}
+              onClick={() => {
+                if (accountDetails) return handleReset();
+                const from = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("from") : null;
+                if (from === "specialWithdrawal") return router.push("/specialWithdrawal");
+                router.back();
+              }}
               className="w-9 h-9 rounded-full flex items-center justify-center"
               style={{ background: "rgba(255,255,255,0.15)" }}
             >
@@ -877,7 +882,12 @@ const FundWalletPage = () => {
         >
           <div className="flex gap-3">
             <button
-              onClick={() => accountDetails ? handleCancelTransaction() : router.back()}
+              onClick={() => {
+                if (accountDetails) return handleCancelTransaction();
+                const from = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("from") : null;
+                if (from === "specialWithdrawal") return router.push("/specialWithdrawal");
+                router.back();
+              }}
               disabled={isLoading || isChecking || isCancelling}
               className="flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl font-bold text-sm transition-all active:scale-95 disabled:opacity-40"
               style={{ background: "#fef3c7", color: "#92400e", minWidth: 56 }}

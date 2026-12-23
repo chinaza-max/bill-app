@@ -37,9 +37,9 @@ export const navigateToNextStep = (router, userData, overrides = {}, method = "r
   if (!isFaceVerified)           { nav("/userProfile/merchantProfile/merchantProfile3");        return; }
 
   const s = MerchantProfile?.accountStatus;
-  if (s === "processing")     nav("/userProfile/merchantProfile/merchantProfile4");
-  else if (s === "rejected")  nav("/userProfile/merchantProfile/merchantProfile5");
+  if (s === "rejected")       nav("/userProfile/merchantProfile/merchantProfile5");
   else if (s === "suspended") nav("/userProfile/merchantProfile/merchantProfile6");
+  else if (s === "processing" || !merged?.merchantActivated) nav("/userProfile/merchantProfile/merchantProfile4");
   else                        nav("/userProfile/merchantProfile/merchantHome");
 };
 
